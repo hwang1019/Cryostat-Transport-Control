@@ -2,6 +2,7 @@
 # Many thanks to Dr Johnathan Gough for his contributions.
 
 import socket 
+import time
     
 class LakeShore: 
     def __init__(self, HOST, PORT, CHANNEL):
@@ -118,6 +119,52 @@ class LakeShore:
 
         
         return msg
+    
+    def set_temp(self,T_set,T_err = 0.005):
+        '''
+        Set heater temperature.
+
+        Args:
+            T_set: Temperature to reach (unit: K)
+            T_err: Temperature tolerance (unit: K)
+        '''
+
+        if T_set > 1:
+            answer = input('Warning: T_set > 1K. Proceed?')
+            if answer.strip().upper() != "Y":
+                T_set = 0
+
+        self.set_heater_setpoint(T_set)
+
+        heater_table = [
+            (0.03,  0.0316),
+            (0.1,   1),
+            (0.3,   3.16),
+            (1,     10),
+        ]
+
+        I = None
+        for T_max, current in heater_table:
+            if T_set <= T_max:
+                I = current
+                break
+        
+        if I == None:
+            I = 10
+
+        if T_set == 0:
+            T_err = 0.02
+            I = 0
+
+        self.set_heater_range(I)
+
+        while True:
+            T_meas = self.read_thermometer()
+            print(f'T = {T_meas}K')
+            if abs(T_meas - T_set) <= T_err:
+                break
+            time.sleep(5)
+        return
 
     def close(self) :
             
@@ -128,51 +175,28 @@ class LakeShore:
             
         
 
-      
-'''
 # Code for testing
 
-import matplotlib.pyplot as plt
-import time
-import datetime
+# import matplotlib.pyplot as plt
+# import time
+# import datetime
 
-def time_now():
-    now = datetime.datetime.now()
-    t_str_hour = str(now)[11:13]
-    t_str_min = str(now)[14:16]
-    t_str_sec = str(now)[17:22]
-    return ((60*60*float(t_str_hour))+(60*float(t_str_min))+(float(t_str_sec)))/(60*60)
+# Host = '10.1.1.2'
+# Port = 33576
+# Channel = 8
 
-lakeshore = LakeShore(Host, Port, Channel)
-lakeshore.test()
-lakeshore.close()
-IPS = LakeShore(Host, Port, Cha_IPS)
-IPS.test()
-IPS.close()
+# def time_now():
+#     now = datetime.datetime.now()
+#     t_str_hour = str(now)[11:13]
+#     t_str_min = str(now)[14:16]
+#     t_str_sec = str(now)[17:22]
+#     return ((60*60*float(t_str_hour))+(60*float(t_str_min))+(float(t_str_sec)))/(60*60)
 
-c = 0
-while True:
-    
-    lakeshore = LakeShore(Host, Port, Channel)
-    T = lakeshore.read_thermometer()
-    lakeshore.close()
+# lakeshore = LakeShore(Host, Port, Channel)
+# lakeshore.test()
 
-    IPSTemp = LakeShore(Host, Port, Cha_IPS)
-    T_IPS = IPSTemp.read_thermometer()
-    IPSTemp.close()
-
-    t = time_now()
-    
-    plt.scatter(t, T)
-    plt.scatter(t, T_IPS)
-    plt.pause(0.01)
-    
-    time.sleep(1)
-    c = c + 1
-
-    if c > 10:
-        break
+# lakeshore.set_temp(0)
+# lakeshore.set_temp(0)
   
-lakeshore.close()
-IPSTemp.close()
-'''
+# lakeshore.close()
+
