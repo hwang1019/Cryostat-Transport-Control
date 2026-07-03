@@ -8,6 +8,7 @@ import numpy as np
 import time
 import matplotlib.pyplot as plt
 import os
+import shutil
 import datetime
 from SR7265 import * 
 from DAQ import * 
@@ -39,6 +40,7 @@ time_str = 'fixed time string'
 script_dir = os.path.dirname(os.path.abspath(__file__)) # Path to the folder where your main.py lives
 data_folder = os.path.join(script_dir, date_str) # Path to your manually created 'data' folder
 os.makedirs(data_folder, exist_ok=True) # Make sure data folder exists
+shutil.copy(__file__, os.path.join(data_folder, os.path.basename(__file__)))
 fig_path_1 = os.path.join(data_folder, f"Vsg_sweep_Ixx_{date_str}_{time_str}.png")
 
 # Setting sweep parameters
@@ -55,7 +57,6 @@ points_down = int(round(abs(Vsg_end_down - Vsg_start_down)/(Vsg_rate_down/3600))
 points_up = int(round(abs(Vsg_end_up - Vsg_start_up)/(Vsg_rate_up/3600)) + 1)
 Vsg_down = np.linspace(Vsg_start_down, Vsg_end_down, points_down)
 Vsg_up = np.linspace(Vsg_start_up, Vsg_end_up, points_up)
-
 
 Vtg_start = -1.825
 Vtg_end = -2.025
