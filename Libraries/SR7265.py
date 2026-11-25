@@ -129,7 +129,7 @@ def SR7265_set_osc(inst,v_target):
 def SR7265_meas_TC(inst):
 
     '''
-    Return the time constant of the lockin. 
+    Return the time constant of the lockin.
     Useful for waiting time after adjusting sensitivity.
     '''
 
@@ -137,17 +137,19 @@ def SR7265_meas_TC(inst):
 
     return tc
 
-
-# Code for testing
 '''
+# Code for testing
+
 lockin1_address = 'GPIB0::12::INSTR'
 lockin2_address = 'GPIB0::11::INSTR'
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 lockin2 = SR7265_config(lockin2_address) # Measure Vxy
 
-print(SR7265_meas_X(lockin1))
+#print(SR7265_meas_X(lockin1))
 #SR7265_set_osc(lockin1, 0.2)
-print(SR7265_meas_X(lockin1))
+#print(SR7265_meas_X(lockin1))
+
+print(SR7265_meas_TC(lockin1))
 
 lockin1.close()
 lockin2.close()

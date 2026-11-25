@@ -54,6 +54,6 @@ def DAQsweep(channel, start, end, rate):
 # Code for testing
 
 # DAQset(650,0)
-# DAQsweep(channel=650,start=0,end=0.5,rate=100)
-# DAQsweep(channel=650,start=0.5,end=0,rate=100)
+# DAQsweep(channel=654,start=0,end=-0.5,rate=100)
+# DAQsweep(channel=654,start=-0.5,end=0,rate=100)
 
