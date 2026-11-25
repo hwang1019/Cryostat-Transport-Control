@@ -11,6 +11,11 @@ from collections import namedtuple
 import matplotlib.pyplot as plt
 import numpy as np
 
+# The lock-in may spend at most this fraction of a point period settling. The rest is left
+# for the reads, the temperature query and the occasional redraw, so the next point never
+# starts before the previous one has actually been measured.
+SETTLE_MARGIN = 0.9
+
 
 def dwell_needed(rate, step):
     '''Per-point dwell (s) required to satisfy both the step and the rate.'''
@@ -26,6 +31,9 @@ def make_vsg_sweep(start, end, rate, step, tc, mode, settle_floor = 0, quiet = F
         'rate'     -> widen the step  (rate exact, coarser sampling)
         'interval' -> keep the step   (rate slows below the request)
         'settle'   -> keep both       (shorten the settle, down to settle_floor if needed)
+
+    In every mode the settle is capped at SETTLE_MARGIN of the point period, so the reads
+    always have time to finish inside the dwell instead of pushing the next point late.
 
     Args:
         start: start voltage (unit: V)
@@ -46,14 +54,17 @@ def make_vsg_sweep(start, end, rate, step, tc, mode, settle_floor = 0, quiet = F
 
     if mode == 'interval': # hold the step; the rate gives way
         step_eff, settle_use = abs(step), settle_full
-    else: # hold the rate; 'settle' shortens the settle to fit (no minimum), 'rate' widens the step
-        settle_use = settle_full if mode == 'rate' else min(max(d_req, settle_floor), settle_full)
-        step_eff = max(abs(step), rate_vs * settle_use)
+    elif mode == 'settle': # hold both; shorten the settle but keep the work margin
+        step_eff = abs(step)
+        settle_use = min(settle_full, max(SETTLE_MARGIN * d_req, settle_floor))
+    else: # hold the rate; widen the step if the settle plus margin demands it
+        settle_use = settle_full
+        step_eff = max(abs(step), rate_vs * settle_full / SETTLE_MARGIN)
 
     n = max(1, int(round(abs(end - start) / step_eff)))
     grid = np.linspace(start, end, n + 1) # linspace snaps onto both endpoints
     actual_step = abs(end - start) / n
-    dwell = max(actual_step / rate_vs, settle_use) # the rate gives way only in 'interval' mode
+    dwell = max(actual_step / rate_vs, settle_use / SETTLE_MARGIN)
     rate_use = actual_step / dwell * 3600
 
     if mode == 'rate' and actual_step > abs(step):
@@ -66,8 +77,8 @@ def make_vsg_sweep(start, end, rate, step, tc, mode, settle_floor = 0, quiet = F
         note = ''
     if not quiet:
         print(f'Vsg {start:.3f} -> {end:.3f} V  [{mode}]:  step {actual_step*1e3:.3f} mV, '
-              f'rate {rate_use:.2f} V/hr, settle {settle_use*1e3:.0f} ms ({settle_use/tc:.1f} x TC), '
-              f'{n + 1} points, {dwell*1e3:.0f} ms/point{note}')
+              f'rate {rate_use:.2f} V/hr, settle {settle_use*1e3:.0f} ms ({settle_use/tc:.1f} x TC, '
+              f'{(dwell - settle_use)*1e3:.0f} ms free), {n + 1} points, {dwell*1e3:.0f} ms/point{note}')
 
     return grid, dwell, settle_use
 
@@ -80,11 +91,12 @@ def choose_conflict_policy(rate_down, rate_up, step, tc):
         'rate', 'interval' or 'settle' (see make_vsg_sweep).
     '''
     settle_full = 5 * tc
-    if min(dwell_needed(rate_down, step), dwell_needed(rate_up, step)) >= settle_full:
+    if min(dwell_needed(rate_down, step), dwell_needed(rate_up, step)) >= settle_full / SETTLE_MARGIN:
         return 'rate'
 
     print(f'Conflict: a {abs(step)*1e3:.2f} mV step needs {dwell_needed(rate_down, step)*1e3:.0f} ms/point '
-          f'at {rate_down:.1f} V/hr, but the lock-in settle is {settle_full*1e3:.0f} ms (5 x TC).')
+          f'at {rate_down:.1f} V/hr, but the lock-in settle is {settle_full*1e3:.0f} ms (5 x TC) '
+          f'plus a {(1 / SETTLE_MARGIN - 1)*100:.0f}% work margin.')
     print('  [1] prioritise sweep rate     (widen the step; coarser sampling)')
     print('  [2] prioritise sampling step  (keep the step; the rate slows below the request)')
     print('  [3] lower settling time       (keep both; shorten the settle, down to 0 if needed)')
