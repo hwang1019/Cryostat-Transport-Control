@@ -1,9 +1,52 @@
 # Class for communicating with LakeShore 370 AC Resistance Bridge
 # Many thanks to Dr Johnathan Gough for his contributions.
 
-import socket 
+import importlib.util
+import os
+import socket
 import time
-    
+
+
+# Host, port and channel of the bridge are site-specific and must not be published, so
+# they live in config.py, which is git-ignored (see config.example.py).
+CONFIG_NAME = 'config.py'
+_BRIDGE = None
+
+
+def _read_bridge_config():
+    '''
+    Read BRIDGE from config.py.
+
+    config.py is looked for next to this module and one level up (the repository root), so
+    the templates work both in place and from a copied run folder.
+
+    Return:
+        the BRIDGE dict defined in config.py.
+    '''
+    here = os.path.dirname(os.path.abspath(__file__))
+    for folder in (here, os.path.dirname(here)):
+        path = os.path.join(folder, CONFIG_NAME)
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location('bridge_config', path)
+            config = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(config)
+            if not hasattr(config, 'BRIDGE'):
+                raise SystemExit(f'{path} does not define BRIDGE.')
+            return dict(config.BRIDGE)
+
+    raise SystemExit(
+        f'{CONFIG_NAME} not found. Copy config.example.py to {CONFIG_NAME} next to this '
+        'module or in the repository root, and fill in the 370 AC bridge address.')
+
+
+def load_bridge_config():
+    '''Return the cached 370 AC bridge address from config.py (git-ignored).'''
+    global _BRIDGE
+    if _BRIDGE is None:
+        _BRIDGE = _read_bridge_config()
+    return _BRIDGE
+
+
 class LakeShore: 
     def __init__(self, HOST, PORT, CHANNEL):
         
@@ -17,7 +60,18 @@ class LakeShore:
         self._lakeshore = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._lakeshore.connect((HOST, PORT))
         self.control = CHANNEL
-        
+
+    @classmethod
+    def from_config(cls, channel = 'sample'):
+        '''
+        Connect to the 370 AC bridge using the address from config.py (git-ignored).
+
+        Args:
+            channel: 'sample' for the sample thermometer, 'magnet' for the magnet one.
+        '''
+        bridge = load_bridge_config()
+        return cls(bridge['host'], bridge['port'], bridge[f'channel_{channel}'])
+
     def test(self, BUFF = 50000) :
         
         """test connection to lakshore 370 AC bridge 
@@ -181,10 +235,6 @@ class LakeShore:
 # import time
 # import datetime
 
-# Host = '10.1.1.2'
-# Port = 33576
-# Channel = 8
-
 # def time_now():
 #     now = datetime.datetime.now()
 #     t_str_hour = str(now)[11:13]
@@ -192,7 +242,7 @@ class LakeShore:
 #     t_str_sec = str(now)[17:22]
 #     return ((60*60*float(t_str_hour))+(60*float(t_str_min))+(float(t_str_sec)))/(60*60)
 
-# lakeshore = LakeShore(Host, Port, Channel)
+# lakeshore = LakeShore.from_config()  # host, port and channels come from config.py
 # lakeshore.test()
 
 # lakeshore.set_temp(0)

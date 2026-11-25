@@ -11,22 +11,19 @@ from MercuryIPS import *
 from SR7265 import * 
 from LakeShore import LakeShore
 
-# Replace placeholders with actual instrument address
+# Instrument addresses for this cryostat. The 370 AC bridge address is site-specific, so
+# it lives in config.py (git-ignored); the addresses below are local bus names.
 IPS_address = 'ASRLXX::INSTR'
 lockin1_address = 'GPIB0::XX::INSTR'
 lockin2_address = 'GPIB0::XX::INSTR'
-Host = 'place holder'
-Port = 'place holder'
-Channel = 'place holder' 
-Cha_IPS = 'place holder' # for reading magnet temperature
 
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 lockin2 = SR7265_config(lockin2_address) # Measure Vxy
 IPS = IPS_config(IPS_address)
-lakeshore = LakeShore(Host, Port, Channel)
+lakeshore = LakeShore.from_config()
 lakeshore.test()
 lakeshore.close()
-IPS_temp = LakeShore(Host, Port, Cha_IPS)
+IPS_temp = LakeShore.from_config('magnet') # for reading magnet temperature
 IPS_temp.test()
 IPS_temp.close()
 
@@ -142,14 +139,14 @@ while counter <=1:
         if abs(B_meas - target_B) <= margin:
             break
 
-        IPSTemp = LakeShore(Host, Port, Cha_IPS)
+        IPSTemp = LakeShore.from_config('magnet')
         Mag_T_meas = IPSTemp.read_thermometer()
         IPSTemp.close()    
 
         if Mag_T_meas >= Mag_T_crit:
             IPS_hold(IPS)
             time.sleep(20*60) # wait for 20 min and see if magnet temperature stabilises
-            IPSTemp = LakeShore(Host, Port, Cha_IPS)
+            IPSTemp = LakeShore.from_config('magnet')
             Mag_T_meas = IPSTemp.read_thermometer()
             IPSTemp.close() 
             if Mag_T_meas >= Mag_T_crit:
@@ -176,7 +173,7 @@ while counter <=1:
         Phase1_meas = SR7265_meas_Phase(lockin1)
         Phase2_meas = SR7265_meas_Phase(lockin2)
 
-        lakeshore = LakeShore(Host, Port, Channel)
+        lakeshore = LakeShore.from_config()
         T_samp_meas = lakeshore.read_thermometer()
         lakeshore.close()
         #Temp_meas = ITC_read_temp(ITC,UID = UID_VTI)
@@ -301,14 +298,14 @@ while counter <=1:
         if abs(B_meas - target_B) <= margin:
             break
 
-        IPSTemp = LakeShore(Host, Port, Cha_IPS)
+        IPSTemp = LakeShore.from_config('magnet')
         Mag_T_meas = IPSTemp.read_thermometer()
         IPSTemp.close() 
 
         if Mag_T_meas >= Mag_T_crit:
             IPS_hold(IPS)
             time.sleep(20*60) # wait for 20 min and see if magnet temperature stabilises
-            IPSTemp = LakeShore(Host, Port, Cha_IPS)
+            IPSTemp = LakeShore.from_config('magnet')
             Mag_T_meas = IPSTemp.read_thermometer()
             IPSTemp.close() 
             if Mag_T_meas >= Mag_T_crit:
@@ -336,7 +333,7 @@ while counter <=1:
         Vxy_meas = SR7265_meas_X(lockin2)/Gain2 
         Phase1_meas = SR7265_meas_Phase(lockin1)
         Phase2_meas = SR7265_meas_Phase(lockin2)
-        lakeshore = LakeShore(Host, Port, Channel)
+        lakeshore = LakeShore.from_config()
         T_samp_meas = lakeshore.read_thermometer()
         lakeshore.close()
         #Temp_meas = ITC_read_temp(ITC,UID = UID_VTI)

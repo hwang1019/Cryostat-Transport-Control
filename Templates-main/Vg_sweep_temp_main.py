@@ -15,17 +15,15 @@ from DAQ import *
 from MercuryIPS import *
 from LakeShore import LakeShore
 
-# Replace placeholders with actual instrument address
+# Instrument addresses for this cryostat. The 370 AC bridge address is site-specific, so
+# it lives in config.py (git-ignored); the addresses below are local bus names.
 lockin1_address = 'lockin1 address'
 IPS_address = 'IPS address'
-Host = 'host ip'
-Port = 0
-Channel = 0
 
 # Initialise communication with the instruments
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 IPS = IPS_config(IPS_address)
-lakeshore = LakeShore(Host, Port, Channel)
+lakeshore = LakeShore.from_config() # 370 bridge: host, port and channel from config.py
 lakeshore.test()
 lakeshore.close()
 
@@ -275,7 +273,7 @@ def Vsg_sweep(sweep, ar = False):
 
         Phase1_meas = SR7265_meas_Phase(lockin1)
 
-        lakeshore = LakeShore(Host, Port, Channel)
+        lakeshore = LakeShore.from_config()
         T_samp_meas = lakeshore.read_thermometer()
         lakeshore.close()
 

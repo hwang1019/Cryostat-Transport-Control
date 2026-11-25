@@ -25,10 +25,14 @@ This repo contains Python code for controlling and automating transport measurem
 ## Setup
 1. Install dependencies:
    pip install -r requirements.txt
-2. Pick libraries from the Libraries folder as needed (i.e. instruments involved).
-3. Pick a template main script from the Scripts folder.
-4. Put the script and libraries in the same folder.
-5. Modify the main script as needed and update instrument addresses
+2. Copy `config.example.py` to `config.py` and fill in the host, port and channels of the
+   370 AC bridge. `config.py` is git-ignored: it holds the only site-specific address in
+   the project, so it must not be committed.
+3. Pick libraries from the Libraries folder as needed (i.e. instruments involved).
+4. Pick a template main script from the Templates-main folder.
+5. Put the script, the libraries it imports and `config.py` in the same folder.
+6. Modify the main script as needed and update the instrument addresses. GPIB, serial and
+   DAQ channels are local bus names, so they stay in the script.
 
 ## Usage
 python template_main.py
