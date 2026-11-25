@@ -11,6 +11,7 @@ from SR7265 import *
 from DAQ import *
 #from MercuryIPS import *
 from LakeShore import LakeShore
+from VgSweep import build_vsg_plan, choose_conflict_policy, PointLogger
 
 # Instrument addresses for this cryostat. The 370 AC bridge address is site-specific, so
 # it lives in config.py (git-ignored); the addresses below are local bus names.
@@ -88,104 +89,18 @@ DAQset(Vsg_chan,0)
 DAQset(Vtg_chan,0)
 DAQset(Vdc_chan,0)
 
-# 5 x TC is the nominal settle wait, but there is no minimum: in 'settle' mode the wait
-# may be shortened as far as the requested step/rate allow (down to 0).
+# 5 x TC is the nominal settle wait. The requested step, rate and settle cannot always all
+# be met, so the conflict policy decides which one gives way.
 tc = SR7265_meas_TC(lockin1)
-settle_full = 5 * tc
-settle_floor = 0
-
-def make_vsg_sweep(start, end, rate, step):
-
-    '''
-    Build a staircase grid with ~step spacing plus the dwell (s) and settle (s) per point.
-
-    When the requested step is too fine to reach `rate` within the settle time, the
-    conflict is resolved by Vsg_conflict (chosen interactively below):
-        'rate'     -> widen the step  (rate exact, coarser sampling)
-        'interval' -> keep the step   (rate slows below the request)
-        'settle'   -> keep both       (shorten the settle, down to 0 if needed)
-
-    Args:
-        start: start voltage (unit: V)
-        end: end voltage (unit: V)
-        rate: sweep rate (unit: V/hr)
-        step: target sampling step (unit: V)
-
-    Return:
-        (grid, dwell, settle_use), in V and s.
-    '''
-
-    rate_vs = abs(rate) / 3600
-    mode = Vsg_conflict
-    d_req = abs(step) / rate_vs # dwell the requested step and rate need together
-
-    if mode == 'interval': # hold the step; the rate gives way
-        step_eff, settle_use = abs(step), settle_full
-    else: # hold the rate; 'settle' shortens the settle to fit (no minimum), 'rate' widens the step
-        settle_use = settle_full if mode == 'rate' else min(max(d_req, settle_floor), settle_full)
-        step_eff = max(abs(step), rate_vs * settle_use)
-
-    n = max(1, int(round(abs(end - start) / step_eff)))
-    grid = np.linspace(start, end, n + 1) # linspace snaps onto both endpoints
-    actual_step = abs(end - start) / n
-    dwell = max(actual_step / rate_vs, settle_use) # the rate gives way only in 'interval' mode
-    rate_use = actual_step / dwell * 3600
-
-    if mode == 'rate' and actual_step > abs(step):
-        note = '  [step widened to hold the rate]'
-    elif mode == 'interval' and rate_use < abs(rate) - 1e-9:
-        note = '  [rate slowed to hold the step]'
-    elif mode == 'settle' and settle_use < settle_full:
-        note = '  [settle shortened]'
-    else:
-        note = ''
-    print(f'Vsg {start:.3f} -> {end:.3f} V  [{mode}]:  step {actual_step*1e3:.3f} mV, '
-          f'rate {rate_use:.2f} V/hr, settle {settle_use*1e3:.0f} ms ({settle_use/tc:.1f} x TC), '
-          f'{n + 1} points, {dwell*1e3:.0f} ms/point{note}')
-
-    return grid, dwell, settle_use
-
-def dwell_needed(rate, step):
-    '''Per-point dwell (s) required to satisfy both the step and the rate.'''
-    return abs(step) / (abs(rate) / 3600)
-
-# Conflict policy: only prompt when the fixed step and the dedicated rate actually disagree.
-if dwell_needed(Vsg_rate_down, Vsg_step) < settle_full or dwell_needed(Vsg_rate_up, Vsg_step) < settle_full:
-    print(f'Conflict: a {abs(Vsg_step)*1e3:.2f} mV step needs {dwell_needed(Vsg_rate_down, Vsg_step)*1e3:.0f} ms/point '
-          f'at {Vsg_rate_down:.1f} V/hr, but the lock-in settle is {settle_full*1e3:.0f} ms (5 x TC).')
-    print('  [1] prioritise sweep rate     (widen the step; coarser sampling)')
-    print('  [2] prioritise sampling step  (keep the step; the rate slows below the request)')
-    print('  [3] lower settling time       (keep both; shorten the settle, down to 0 if needed)')
-    choice = input('Conflict policy [1/2/3]: ').strip()
-    Vsg_conflict = {'1': 'rate', '2': 'interval', '3': 'settle'}.get(choice, 'rate')
-else:
-    Vsg_conflict = 'rate'
-print('Vsg conflict policy:', Vsg_conflict)
-
-Vsg_down, Vsg_dwell_down, Vsg_settle_down = make_vsg_sweep(Vsg_start_down, Vsg_end_down, Vsg_rate_down, Vsg_step)
-Vsg_up, Vsg_dwell_up, Vsg_settle_up = make_vsg_sweep(Vsg_start_up, Vsg_end_up, Vsg_rate_up, Vsg_step)
-
-Vsg_map = {
-    "up": Vsg_up,
-    "down": Vsg_down,
-}
-Vsg_dwell = {
-    "up": Vsg_dwell_up,
-    "down": Vsg_dwell_down,
-}
-Vsg_rate = {
-    "up": Vsg_rate_up,
-    "down": Vsg_rate_down,
-}
-Vsg_settle = {
-    "up": Vsg_settle_up,
-    "down": Vsg_settle_down,
-}
+Vsg_conflict = choose_conflict_policy(Vsg_rate_down, Vsg_rate_up, Vsg_step, tc)
+plan = build_vsg_plan(Vsg_start_down, Vsg_end_down, Vsg_rate_down,
+                      Vsg_start_up, Vsg_end_up, Vsg_rate_up, Vsg_step, tc, Vsg_conflict)
+Vsg_map, Vsg_dwell, Vsg_settle, Vsg_rate = plan.grid, plan.dwell, plan.settle, plan.rate
 
 # Program paused for users to build their circuits
-t = repeats * (len(Vsg_up) * Vsg_dwell_up + len(Vsg_down) * Vsg_dwell_down) * len(Vtg) * len(Vdc) * len(B) / 3600
+t = repeats * (len(Vsg_map['up']) * Vsg_dwell['up'] + len(Vsg_map['down']) * Vsg_dwell['down']) * len(Vtg) * len(Vdc) * len(B) / 3600
 t_sweep = repeats * (abs((np.max(Vtg) - np.min(Vtg)))/100 + abs((np.max(B)) - np.min(B))/1)
-n_vsg = repeats * (len(Vsg_up) + len(Vsg_down)) * len(Vtg) * len(Vdc) * len(B)
+n_vsg = repeats * (len(Vsg_map['up']) + len(Vsg_map['down'])) * len(Vtg) * len(Vdc) * len(B)
 print(f'Vsg: {n_vsg} points total ({repeats} repeat(s)), {t:.3f} h;  other ramps: {t_sweep:.3f} h')
 print(f'This measurement takes about {(t + t_sweep):.3f} hours.')
 answer = input("Continue? [Y/N]: ")
@@ -229,53 +144,18 @@ def Vsg_sweep(sweep, ar = False):
         line1, = ax1.plot([], [], 'o', c='b', markersize=3, ls='')
         line2, = ax2.plot([], [], 'o', c='b', markersize=3, ls='')
 
-    # Initialise data to be recorded
-    Vsg_data = []
-    Ixx_data = []
-    Temp_data = []
-    Phase1_data = []
-    Phase2_data = []
-    Vm_data = []
-
     dwell = Vsg_dwell[sweep]
     settle = Vsg_settle[sweep]
     sweep_start = time.perf_counter()
-    last_plot = -1e9
-    plot_period = 1.0
 
-    # Log once and append one row per point, so writing does not grow with the point count.
-    log = open(txt_path, mode='w')
-    log.write(f"# Measurement taken on {date_str} at {time_str}\n")
-    log.write(f"# Columns: Vsg (V), Ixx (nA), Vm(muV), Phase1 (degree), Phase2 (degree), Temperature (K) \n")
-    log.write(f"{'Vsg (V)':>15} {'Ixx (nA)':>15} {'Vm(muV)':>15} {'Phase1 (degree)':>15} {'Phase2 (degree)':>15} {'Temperature (K)':>15}\n")
-
-    def record(vsg_r, ixx_r, vm_r, phase1_r, phase2_r, temp_r):
-        '''Finish one point: append to the arrays, log one row, refresh the plots (throttled).'''
-        nonlocal last_plot, plot_period
-        Vsg_data.append(vsg_r)
-        Ixx_data.append(ixx_r)
-        Vm_data.append(vm_r)
-        Phase1_data.append(phase1_r)
-        Phase2_data.append(phase2_r)
-        Temp_data.append(temp_r)
-        log.write(f"{vsg_r:15.6f} {ixx_r:15.8f} {vm_r:15.6f} {phase1_r:15.6f} {phase2_r:15.6f} {temp_r:15.6f}\n")
-        log.flush()
-        now = time.perf_counter()
-        if now - last_plot >= plot_period or len(Vsg_data) == len(Vsg_map[sweep]):
-            line1.set_data(Vsg_data, Ixx_data)
-            ax1.relim()
-            ax1.autoscale_view()  # auto-adjust axes
-            line2.set_data(Vsg_data, Vm_data)
-            ax2.relim()
-            ax2.autoscale_view()  # auto-adjust axes
-            t_plot = time.perf_counter()
-            fig1.canvas.draw()
-            fig2.canvas.draw()
-            fig1.canvas.flush_events()
-            fig2.canvas.flush_events()
-            plt.pause(0.01)  # GUI events + Ctrl+C only
-            plot_period = max(1.0, 12 * (time.perf_counter() - t_plot)) # <= ~8% drawing
-            last_plot = time.perf_counter()
+    # One row per point, appended and flushed as it is measured; the live plots are
+    # throttled so that drawing cannot drag the sweep rate down.
+    log = PointLogger(txt_path,
+                      columns = [('Vsg (V)', 15, 6), ('Ixx (nA)', 15, 8), ('Vm(muV)', 15, 6),
+                                 ('Phase1 (degree)', 15, 6), ('Phase2 (degree)', 15, 6),
+                                 ('Temperature (K)', 15, 6)],
+                      curves = [(fig1, ax1, line1, 1), (fig2, ax2, line2, 2)],
+                      meta = [f'# Measurement taken on {date_str} at {time_str}'])
 
     pending = None
 
@@ -285,7 +165,7 @@ def Vsg_sweep(sweep, ar = False):
         t_set = time.perf_counter() # the gate voltage is now applied
 
         if ar:
-            if len(Vsg_data) % 20 == 0:
+            if log.count % 20 == 0:
                 curr_sens_1, target_sens_1, mr1 = SR7265_manualrange(lockin1)
                 if mr1 == True:
                     time.sleep(10 * SR7265_meas_TC(lockin1))
@@ -296,10 +176,10 @@ def Vsg_sweep(sweep, ar = False):
                     print(f'Current lockin_2 sensitivity was {curr_sens_2} and is now set to {target_sens_2}.')
 
         # Everything up to the sleep below runs while the lock-in settles: finish the
-        # previous point (append + one log row + throttled plot) and read this point's
-        # temperature, so that work no longer lengthens the point period.
+        # previous point (one log row + throttled plots) and read this point's temperature,
+        # so that work no longer lengthens the point period.
         if pending is not None:
-            record(*pending)
+            log.add(*pending)
 
         lakeshore = LakeShore.from_config()
         T_samp_meas = lakeshore.read_thermometer()
@@ -335,17 +215,15 @@ def Vsg_sweep(sweep, ar = False):
             time.sleep(remaining)
 
     if pending is not None:
-        record(*pending) # flush the final point (this also draws it)
+        log.add(*pending) # flush the final point
     log.close()
 
     sweep_elapsed = time.perf_counter() - sweep_start
     achieved_rate = abs(Vsg_map[sweep][-1] - Vsg_map[sweep][0]) / sweep_elapsed * 3600
     print(f"Average Vsg rate ({sweep}): {achieved_rate:.2f} V/hr (requested {Vsg_rate[sweep]:.2f} V/hr)")
 
-    fig1.canvas.draw()
     fig1.savefig(fig_path_1, dpi=300)
     print(f"Figure saved: {fig_path_1}")
-    fig2.canvas.draw()
     fig2.savefig(fig_path_2, dpi=300)
     print(f"Figure saved: {fig_path_2}")
     return vsg
