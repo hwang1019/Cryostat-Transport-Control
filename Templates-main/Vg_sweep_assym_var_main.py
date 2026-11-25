@@ -36,12 +36,15 @@ time_str = datetime.datetime.now().strftime("%H%M%S")
 script_dir = os.path.dirname(os.path.abspath(__file__)) # Path to the folder where your main.py lives
 data_folder = os.path.join(script_dir, date_str) # Path to your manually created 'data' folder
 os.makedirs(data_folder, exist_ok=True) # Make sure data folder exists
-shutil.copy(__file__, os.path.join(data_folder, os.path.basename(__file__)))
+script_basename = os.path.splitext(os.path.basename(__file__))[0]
+script_copy_name = f"{script_basename}_{date_str}_{time_str}.py"
+shutil.copy(__file__, os.path.join(data_folder, script_copy_name))
 fig_path_1 = os.path.join(data_folder, f"Vsg_sweep_Ixx_{date_str}_{time_str}.png")
 
 # Setting sweep parameters
 repeats = 1 # number of repeats
 Vsd = 1e-5 # source-drain voltage in Volts
+depletion = True # enable the ensure-depletion nudge at the sweep turnaround
 
 Vsg_rate_down = 20 # V/hr
 Vsg_rate_up = 20 # V/hr
@@ -123,7 +126,7 @@ def Vsg_sweep(sweep, ar = False):
 
     global vsg
 
-    txt_filename = f"Vsg_sweep_{date_str}_{time_str}_{sweep}_Vtg={vtg:.3f}V_Vdc={vdc:.3f}V_B={b:.3f}T_Vsg={vsg_2:.3f}V_{counter}.txt"
+    txt_filename = f"Vsg_sweep_{date_str}_{time_str}_{sweep}_Vtg={vtg:.3f}V_Vdc={vdc:.3f}mV_B={b:.3f}T_Vsg={vsg_2:.3f}V_{counter}.txt"
     txt_path = os.path.join(data_folder, txt_filename)
 
     # New line per vtg
@@ -138,11 +141,10 @@ def Vsg_sweep(sweep, ar = False):
     Temp_data = []
     Phase1_data = []
 
-    for vsg in Vsg_map[sweep]:
+    last_plot = -1e9
+    plot_period = 1.0
 
-        # Ensure depletion
-        if Ixx_data and Ixx_data[-1] / Vsd < 2e-6:
-            vsg = vsg - 0.1
+    for vsg in Vsg_map[sweep]:
 
         DAQset(channel = Vsg_chan, voltage = vsg)
 
@@ -153,32 +155,54 @@ def Vsg_sweep(sweep, ar = False):
                     time.sleep(10 * SR7265_meas_TC(lockin1))
                     print(f'Current lockin_1 sensitivity was {curr_sens_1} and is now set to {target_sens_1}.')
 
+        time.sleep(5 * SR7265_meas_TC(lockin1))  # let the lock-in settle (5 x TC)
+
         Ixx_meas = SR7265_meas_X(lockin1) * Sens1
+
+        # Ensure depletion (toggle `depletion` at the top), but only at the sweep
+        # turnaround: the last point of Vsg_down or the first point of Vsg_up.
+        is_endpoint = (sweep == 'down' and vsg == Vsg_map['down'][-1]) or (sweep == 'up' and vsg == Vsg_map['up'][0])
+        if depletion and is_endpoint and 0 < Ixx_meas / Vsd < 3e-6:
+            vsg = vsg - 0.1
+            DAQset(channel = Vsg_chan, voltage = vsg)
+            time.sleep(5 * SR7265_meas_TC(lockin1))  # let the lock-in settle (5 x TC)
+            Ixx_meas = SR7265_meas_X(lockin1) * Sens1
+            Vsg_meas = vsg
+        else:
+            Vsg_meas = vsg
+
         Phase1_meas = SR7265_meas_Phase(lockin1)
-        Vsg_meas = vsg
 
         lakeshore = LakeShore(Host, Port, Channel)
         T_samp_meas = lakeshore.read_thermometer()
         lakeshore.close()
 
-        Ixx_data.append(Ixx_meas * 1e+6)
+        Ixx_data.append(Ixx_meas * 1e+9) # Convert to nA
         Phase1_data.append(Phase1_meas)
         Temp_data.append(T_samp_meas)
         Vsg_data.append(Vsg_meas)
 
-        line1.set_data(Vsg_data, Ixx_data)
-        ax1.relim()
-        ax1.autoscale_view()  # auto-adjust axes  
-        fig1.canvas.draw()
-        fig1.canvas.flush_events()       
-
-        plt.pause(1)  # process GUI events + delay; handles Ctrl+C properly on Windows
+        # Refresh the live plot only occasionally: redrawing every accumulated curve is
+        # expensive and grows with each new sweep, so refreshing every point would drag the
+        # achieved sweep rate down. The .txt file still records every point.
+        now = time.perf_counter()
+        if now - last_plot >= plot_period or len(Vsg_data) == len(Vsg_map[sweep]):
+            line1.set_data(Vsg_data, Ixx_data)
+            ax1.relim()
+            ax1.autoscale_view()  # auto-adjust axes
+            t_plot = time.perf_counter()
+            fig1.canvas.draw()
+            fig1.canvas.flush_events()
+            plt.pause(0.01)  # GUI events + Ctrl+C only; sweep rate is set by the pacing below
+            draw_cost = time.perf_counter() - t_plot
+            plot_period = max(1.0, 12 * draw_cost) # spend at most ~8% of the time drawing
+            last_plot = time.perf_counter()
 
         with open(txt_path, mode='w') as file:
 
             file.write(f"# Measurement taken on {date_str} at {time_str}\n")
-            file.write(f"# Columns: Vsg (V), Ixx (uA), Phase1 (degree), Temperature (K) \n")
-            file.write(f"{'Vsg (V)':>15} {'Ixx (uA)':>15} {'Phase1 (degree)':>15} {'Temperature (K)':>15}\n")
+            file.write(f"# Columns: Vsg (V), Ixx (nA), Phase1 (degree), Temperature (K) \n")
+            file.write(f"{'Vsg (V)':>15} {'Ixx (nA)':>15} {'Phase1 (degree)':>15} {'Temperature (K)':>15}\n")
 
             # Data rows
             for i in range(len(Vsg_data)):
@@ -197,7 +221,7 @@ plt.ion()  # turn on interactive mode
 # Plot 1 : Ixx over Vsg
 fig1, ax1 = plt.subplots()
 ax1.set_xlabel("Vsg (V)")
-ax1.set_ylabel("Ixx (uA)")
+ax1.set_ylabel("Ixx (nA)")
 ax1.set_title('Ixx vs Vsg')
 
 try:
@@ -261,13 +285,18 @@ try:
 
         counter = counter + 1
 
-except KeyboardInterrupt:
+except (KeyboardInterrupt, Exception) as stop:
     print(f"\nInterrupted at Vsg={vsg:.3f}V, Vtg={vtg:.3f}V, Vdc={vdc:.3f}V, B={b:.3f}T, repeat={counter}")
+    if not isinstance(stop, KeyboardInterrupt):
+        print(f"  (stopped by {type(stop).__name__}: {stop})")
     answer = input("Zero all outputs? [Y/N]: ")
     if answer.strip().upper() == "Y":
-        plt.ioff()
-        fig1.savefig(fig_path_1, dpi=300)
-        print(f"Figure saved: {fig_path_1}")
+        try:
+            plt.ioff()
+            fig1.savefig(fig_path_1, dpi=300)
+            print(f"Figure saved: {fig_path_1}")
+        except Exception as err:
+            print(f"Could not save the figure after the stop: {err}")
         IPS_set_B(IPS, target_rate=1, target_B=0)
         DAQsweep(Vdc_chan, start=vdc, end=0, rate=100)
         DAQsweep(Vtg_chan, start=vtg, end=0, rate=100)
