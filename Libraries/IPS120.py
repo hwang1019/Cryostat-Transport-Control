@@ -3,11 +3,16 @@
 # The IPS120 is an older single-box supply than the Mercury iPS: it uses a single-letter
 # command language over RS232 (9600 baud, 8 data bits, 2 stop bits) or GPIB, and answers
 # every command except Q with a <CR>-terminated reply. Control commands are only obeyed
-# in REMOTE mode, so IPS_config() takes the unit out of LOCAL on connection.
+# in REMOTE mode, so IPS120_config() takes the unit out of LOCAL on connection.
 #
-# The function names match MercuryIPS.py, so a template only needs its import changed:
+# The functions carry the model prefix (IPS120_*) rather than the generic IPS_* used by
+# MercuryIPS.py, so the two drivers can be imported into the same script without one
+# silently shadowing the other. They are also not interchangeable: this supply has to be
+# in REMOTE mode, its switch heater is tied to the persistent mode of the magnet, and
+# IPS120_config() takes an optional ISOBUS address. A template moving to this supply
+# therefore changes its import and its call sites, not just the import:
 #     from IPS120 import *
-# Do not import both modules into the same namespace, their function names collide.
+#     IPS = IPS120_config(IPS_address)
 
 import time
 
@@ -20,7 +25,7 @@ HEATER_ON_DELAY = 60
 HEATER_OFF_DELAY = 20
 
 
-def IPS_config(address, isobus = None):
+def IPS120_config(address, isobus = None):
 
     '''
     Set up communication with the IPS120 and return the object for further communication.
@@ -111,7 +116,7 @@ def _number(reply):
         raise IOError(f'Unexpected IPS120 reply: {reply!r}') from None
 
 
-def IPS_meas_B(inst, disp = True):
+def IPS120_meas_B(inst, disp = True):
 
     '''
     Measure the magnetic field and return it.
@@ -129,7 +134,7 @@ def IPS_meas_B(inst, disp = True):
     return B
 
 
-def IPS_to_zero(inst, rate):
+def IPS120_to_zero(inst, rate):
 
     '''
     Sweep the field to zero (equivalent to pressing 'GOTO ZERO' on the psu panel).
@@ -140,14 +145,14 @@ def IPS_to_zero(inst, rate):
         rate: sweep rate of the magnetic field (unit: T/h)
     '''
 
-    IPS_set_rate(inst, rate)
+    IPS120_set_rate(inst, rate)
     _command(inst, 'A2')
     print('Magnet is set to go zero.')
 
     return
 
 
-def IPS_hold(inst):
+def IPS120_hold(inst):
 
     '''
     Put the magnet on hold. This is equivalent to pressing the 'HOLD' button, which also
@@ -163,7 +168,7 @@ def IPS_hold(inst):
     return
 
 
-def IPS_to_set(inst):
+def IPS120_to_set(inst):
 
     '''
     Ask the magnet to go to the setpoint. This is equivalent to pressing the 'GOTO SET'
@@ -178,7 +183,7 @@ def IPS_to_set(inst):
     return
 
 
-def IPS_set_rate(inst, target_rate):
+def IPS120_set_rate(inst, target_rate):
 
     '''
     Set the sweep rate for magnetic field.
@@ -193,7 +198,7 @@ def IPS_set_rate(inst, target_rate):
     return
 
 
-def IPS_set_B(inst, target_rate, target_B, target_rate_slow = 0.2, B_crit = 10):
+def IPS120_set_B(inst, target_rate, target_B, target_rate_slow = 0.2, B_crit = 10):
 
     '''
     Set magnet to a field. Useful for field initialisation.
@@ -209,44 +214,44 @@ def IPS_set_B(inst, target_rate, target_B, target_rate_slow = 0.2, B_crit = 10):
     time.sleep(0.5)
     slow_rate = False
 
-    curr_B = IPS_meas_B(inst, disp = False)
+    curr_B = IPS120_meas_B(inst, disp = False)
     t = abs(target_B - curr_B) / target_rate
     print(f'It takes about {t} hours to reach {target_B} T.')
 
-    IPS_set_rate(inst, target_rate)
+    IPS120_set_rate(inst, target_rate)
     _command(inst, f'J{target_B:.4f}')  # set point field in tesla
     _command(inst, 'A1')  # go to set point
 
     while True:
         time.sleep(1)
-        B = IPS_meas_B(inst, disp = False)
+        B = IPS120_meas_B(inst, disp = False)
         print(f'B = {B:.5f} T')
 
         # Slow down sweep rate when field goes beyond the critical field value
         if abs(B) > B_crit and slow_rate == False:
-            IPS_hold(inst)
-            IPS_set_rate(inst, target_rate = target_rate_slow)
-            IPS_to_set(inst)
+            IPS120_hold(inst)
+            IPS120_set_rate(inst, target_rate = target_rate_slow)
+            IPS120_to_set(inst)
             slow_rate = True
             print(f'Rate has slowed down to {target_rate_slow}.')
         elif abs(B) < B_crit and slow_rate == True:
-            IPS_hold(inst)
-            IPS_set_rate(inst, target_rate = target_rate)
-            IPS_to_set(inst)
+            IPS120_hold(inst)
+            IPS120_set_rate(inst, target_rate = target_rate)
+            IPS120_to_set(inst)
             slow_rate = False
             print(f'Rate has increased to {target_rate}.')
 
         if abs(B - target_B) <= 0.001:
             break
 
-    IPS_hold(inst)
+    IPS120_hold(inst)
     print(f'Magnetic field is now {B} T.')
     time.sleep(1)
 
     return
 
 
-def IPS_sweep_B(inst, target_rate, target_B):
+def IPS120_sweep_B(inst, target_rate, target_B):
 
     '''
     Sweep the magnetic field. Useful when doing measurements while sweeping the field.
@@ -257,11 +262,11 @@ def IPS_sweep_B(inst, target_rate, target_B):
     '''
 
     time.sleep(0.5)
-    curr_B = IPS_meas_B(inst)
+    curr_B = IPS120_meas_B(inst)
     t = abs(target_B - curr_B) / target_rate
     print(f'It takes about {t} hours to reach {target_B} T.')
 
-    IPS_set_rate(inst, target_rate)
+    IPS120_set_rate(inst, target_rate)
     _command(inst, f'J{target_B:.4f}')
     _command(inst, 'A1')
 
@@ -270,7 +275,7 @@ def IPS_sweep_B(inst, target_rate, target_B):
     return
 
 
-def IPS_heater_ON(inst):
+def IPS120_heater_ON(inst):
 
     '''
     Turn on the switch heater remotely (the 'HEATER' button). H1 only opens the switch if
@@ -289,7 +294,7 @@ def IPS_heater_ON(inst):
     return
 
 
-def IPS_heater_OFF(inst):
+def IPS120_heater_OFF(inst):
 
     '''
     Turn off the switch heater, closing the superconducting switch.
@@ -311,13 +316,13 @@ def IPS_heater_OFF(inst):
 # Code for testing
 
 IPS_address = 'ASRL10::INSTR'
-IPS = IPS_config(IPS_address)
+IPS = IPS120_config(IPS_address)
 
-print(IPS_meas_B(IPS))
-IPS_hold(IPS)
-IPS_set_B(IPS, target_rate = 1, target_B = 1)
-IPS_meas_B(IPS)
-IPS_to_zero(IPS, rate = 1)
+print(IPS120_meas_B(IPS))
+IPS120_hold(IPS)
+IPS120_set_B(IPS, target_rate = 1, target_B = 1)
+IPS120_meas_B(IPS)
+IPS120_to_zero(IPS, rate = 1)
 
 IPS.close()
 '''
