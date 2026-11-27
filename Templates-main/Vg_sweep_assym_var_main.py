@@ -19,12 +19,17 @@ from VgSweep import build_vsg_plan, choose_conflict_policy, PointLogger
 lockin1_address = 'Lockin1 address'
 IPS_address = 'IPS Address'
 
+# Measurement options. With T_meas = False the script never connects to the 370 bridge and
+# uses T_fixed throughout, which saves the connection time and cannot fail if it is down.
+T_meas = True
+T_fixed = 0.01 # temperature used throughout when T_meas = False (unit: K)
+
 # Initialise communication with the instruments
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 IPS = IPS_config(IPS_address)
-lakeshore = LakeShore.from_config() # 370 bridge: host, port and channel from config.py
-lakeshore.test()
-lakeshore.close()
+if T_meas:
+    lakeshore = LakeShore.from_config() # 370 bridge: one connection for the whole run
+    lakeshore.test()
 
 # Defining the sensitivity of pre-amp
 Sens1 = 1e-6 # when current pre-amp has a sensitivity of 1uA/V
@@ -110,6 +115,8 @@ answer = input("Continue? [Y/N]: ")
 
 if answer.strip().upper() != "Y":
     print("Stopping script.")
+    if T_meas:
+        lakeshore.close()
     IPS.close()
     lockin1.close()
     raise SystemExit
@@ -177,9 +184,10 @@ def Vsg_sweep(sweep, ar = False):
         if pending is not None:
             log.add(*pending)
 
-        lakeshore = LakeShore.from_config()
-        T_samp_meas = lakeshore.read_thermometer()
-        lakeshore.close()
+        if T_meas:
+            T_samp_meas = lakeshore.read_thermometer()
+        else:
+            T_samp_meas = T_fixed
 
         # settle is a minimum: the time already spent above counts towards it.
         remaining = settle - (time.perf_counter() - t_set)
@@ -299,6 +307,8 @@ except (KeyboardInterrupt, Exception) as stop:
         DAQsweep(Vtg_chan, start=vtg, end=0, rate=100)
         DAQsweep(Vsg_chan, start=vsg, end=0, rate=100)
         DAQsweep(Vsg_2_chan, start=vsg_2, end=0, rate=100)
+    if T_meas:
+        lakeshore.close()
     IPS.close()
     lockin1.close()
     raise SystemExit 
@@ -310,4 +320,6 @@ DAQsweep(Vtg_chan, start = Vtg_start, end = 0, rate = 100)
 DAQsweep(Vsg_chan, start = vsg_final, end = 0, rate = 100)
 DAQsweep(Vsg_2_chan, start = Vsg_2_start, end = 0, rate = 100)
 IPS.close()
+if T_meas:
+    lakeshore.close()
 lockin1.close()

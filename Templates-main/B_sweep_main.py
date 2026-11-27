@@ -11,6 +11,11 @@ from MercuryIPS import *
 from SR7265 import * 
 from LakeShore import LakeShore
 
+# Measurement options. With T_meas = False the script never connects to the 370 bridge:
+# T_fixed is recorded instead and the magnet over-heat check is disabled.
+T_meas = True
+T_fixed = 0.01 # temperature recorded when T_meas = False (unit: K)
+
 # Instrument addresses for this cryostat. The 370 AC bridge address is site-specific, so
 # it lives in config.py (git-ignored); the addresses below are local bus names.
 IPS_address = 'ASRLXX::INSTR'
@@ -20,12 +25,9 @@ lockin2_address = 'GPIB0::XX::INSTR'
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 lockin2 = SR7265_config(lockin2_address) # Measure Vxy
 IPS = IPS_config(IPS_address)
-lakeshore = LakeShore.from_config()
-lakeshore.test()
-lakeshore.close()
-IPS_temp = LakeShore.from_config('magnet') # for reading magnet temperature
-IPS_temp.test()
-IPS_temp.close()
+if T_meas:
+    lakeshore = LakeShore.from_config() # one connection, both thermometer channels
+    lakeshore.test()
 
 IPS_hold(IPS)
 time.sleep(10)
@@ -139,16 +141,15 @@ while counter <=1:
         if abs(B_meas - target_B) <= margin:
             break
 
-        IPSTemp = LakeShore.from_config('magnet')
-        Mag_T_meas = IPSTemp.read_thermometer()
-        IPSTemp.close()    
+        if T_meas:
+            Mag_T_meas = lakeshore.read_thermometer('magnet')
+        else:
+            Mag_T_meas = T_fixed
 
-        if Mag_T_meas >= Mag_T_crit:
+        if T_meas and Mag_T_meas >= Mag_T_crit:
             IPS_hold(IPS)
             time.sleep(20*60) # wait for 20 min and see if magnet temperature stabilises
-            IPSTemp = LakeShore.from_config('magnet')
-            Mag_T_meas = IPSTemp.read_thermometer()
-            IPSTemp.close() 
+            Mag_T_meas = lakeshore.read_thermometer('magnet')
             if Mag_T_meas >= Mag_T_crit:
                 overheat = True
             else:
@@ -173,9 +174,10 @@ while counter <=1:
         Phase1_meas = SR7265_meas_Phase(lockin1)
         Phase2_meas = SR7265_meas_Phase(lockin2)
 
-        lakeshore = LakeShore.from_config()
-        T_samp_meas = lakeshore.read_thermometer()
-        lakeshore.close()
+        if T_meas:
+            T_samp_meas = lakeshore.read_thermometer()
+        else:
+            T_samp_meas = T_fixed
         #Temp_meas = ITC_read_temp(ITC,UID = UID_VTI)
 
         if mr1 == True or mr2 == True and overheat == False:
@@ -298,16 +300,15 @@ while counter <=1:
         if abs(B_meas - target_B) <= margin:
             break
 
-        IPSTemp = LakeShore.from_config('magnet')
-        Mag_T_meas = IPSTemp.read_thermometer()
-        IPSTemp.close() 
+        if T_meas:
+            Mag_T_meas = lakeshore.read_thermometer('magnet')
+        else:
+            Mag_T_meas = T_fixed
 
-        if Mag_T_meas >= Mag_T_crit:
+        if T_meas and Mag_T_meas >= Mag_T_crit:
             IPS_hold(IPS)
             time.sleep(20*60) # wait for 20 min and see if magnet temperature stabilises
-            IPSTemp = LakeShore.from_config('magnet')
-            Mag_T_meas = IPSTemp.read_thermometer()
-            IPSTemp.close() 
+            Mag_T_meas = lakeshore.read_thermometer('magnet')
             if Mag_T_meas >= Mag_T_crit:
                 overheat = True
             else:
@@ -333,9 +334,10 @@ while counter <=1:
         Vxy_meas = SR7265_meas_X(lockin2)/Gain2 
         Phase1_meas = SR7265_meas_Phase(lockin1)
         Phase2_meas = SR7265_meas_Phase(lockin2)
-        lakeshore = LakeShore.from_config()
-        T_samp_meas = lakeshore.read_thermometer()
-        lakeshore.close()
+        if T_meas:
+            T_samp_meas = lakeshore.read_thermometer()
+        else:
+            T_samp_meas = T_fixed
         #Temp_meas = ITC_read_temp(ITC,UID = UID_VTI)
 
         if mr1 == True or mr2 == True and overheat == False:
@@ -401,5 +403,5 @@ IPS_set_B(IPS,target_rate = 1,target_B = 0) # zero the magnet at the end
 IPS.close()
 lockin1.close()
 lockin2.close()
-#lakeshore.close()
-IPS_temp.close()
+if T_meas:
+    lakeshore.close()
