@@ -88,13 +88,23 @@ class LakeShore:
         print(msg)
         
         
-    def read_thermometer(self, BUFF = 50000):
+    def read_thermometer(self, channel = None, BUFF = 50000):
         
         """
-        Read current temperature on channel in Kelvin 
+        Read current temperature on a channel in Kelvin.
 
+        The channel is part of each command, not of the connection, so one open connection
+        can serve several channels:
+            T_sample = lakeshore.read_thermometer()
+            T_magnet = lakeshore.read_thermometer('magnet')
+
+        Args:
+            channel: channel to read, either a number or 'sample'/'magnet' to use the
+                channel from config.py; defaults to the channel this object was opened on.
         """     
-        c = self.control
+        c = self.control if channel is None else channel
+        if isinstance(c, str):
+            c = load_bridge_config()[f'channel_{c}']
         CMD = f'READ:DEV:T{c}:TEMP:SIG:TEMP'
         self._lakeshore.send(("{}".format(CMD) + "\n").encode())
         msg = self._lakeshore.recv(BUFF)
@@ -244,6 +254,9 @@ class LakeShore:
 
 # lakeshore = LakeShore.from_config()  # host, port and channels come from config.py
 # lakeshore.test()
+
+# print(lakeshore.read_thermometer())            # sample channel
+# print(lakeshore.read_thermometer('magnet'))    # same connection, magnet channel
 
 # lakeshore.set_temp(0)
 # lakeshore.set_temp(0)
