@@ -19,14 +19,17 @@ from VgSweep import build_vsg_plan, choose_conflict_policy, PointLogger
 lockin1_address = 'Lockin1 address'
 IPS_address = 'IPS Address'
 
-# Measurement options. With T_meas = False the script never connects to the 370 bridge and
-# uses T_fixed throughout, which saves the connection time and cannot fail if it is down.
-T_meas = True
-T_fixed = 0.01 # temperature used throughout when T_meas = False (unit: K)
+# Measurement options. With a flag False the script never connects to that instrument and
+# uses the fixed value throughout, which saves time and cannot fail if it is unavailable.
+B_meas = True    # magnetic field from the IPS
+B_fixed = 0      # field used throughout when B_meas = False (unit: T)
+T_meas = True    # sample temperature from the 370 bridge
+T_fixed = 0.01   # temperature used throughout when T_meas = False (unit: K)
 
 # Initialise communication with the instruments
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
-IPS = IPS_config(IPS_address)
+if B_meas:
+    IPS = IPS_config(IPS_address) # magnet power supply
 if T_meas:
     lakeshore = LakeShore.from_config() # 370 bridge: one connection for the whole run
     lakeshore.test()
@@ -73,11 +76,15 @@ Vdc_step = 0.025
 Vdc = Vdc_start + np.arange(int(round((Vdc_end - Vdc_start) / Vdc_step)) + 1) * Vdc_step
 Vdc_chan = 653
 
-B_start = 0
-B_end = 0
-B_step = 0.05
-B = B_start + np.arange(int(round((B_end - B_start) / B_step)) + 1) * B_step
-B_rate = 1
+# Magnetic field sweep. With B_meas = False the field stays at B_fixed.
+if B_meas:
+    B_start = 0
+    B_end = 0
+    B_step = 0.05
+    B = B_start + np.arange(int(round((B_end - B_start) / B_step)) + 1) * B_step
+    B_rate = 1 # T/hr
+else:
+    B = np.array([B_fixed])
 print('B array is',B)
 
 T_start = 0
@@ -90,7 +97,8 @@ print('T array is',T)
 #DAQsweep(Vsg_chan, start = -1.02, end = 0, rate = 100)
 #DAQsweep(Vtg_chan, start = 0, end = 0, rate = 100)
 #DAQsweep(Vdc_chan, start = 1.375, end = 0, rate = 100)
-IPS_set_B(IPS,target_rate = B_rate, target_B = 0)
+if B_meas:
+    IPS_set_B(IPS,target_rate = B_rate, target_B = 0)
 DAQset(Vsg_chan,0)
 DAQset(Vtg_chan,0)
 DAQset(Vdc_chan,0)
@@ -117,7 +125,8 @@ if answer.strip().upper() != "Y":
     print("Stopping script.")
     if T_meas:
         lakeshore.close()
-    IPS.close()
+    if B_meas:
+        IPS.close()
     lockin1.close()
     raise SystemExit
 
@@ -127,7 +136,8 @@ DAQsweep(Vsg_chan, start = 0, end = Vsg_2_start, rate = 100)
 DAQsweep(Vsg_2_chan, start = 0, end = Vsg_2_start, rate = 100)
 DAQsweep(Vtg_chan, start = 0, end = Vtg_start, rate = 100)
 DAQsweep(Vdc_chan, start = 0, end = Vdc_start, rate = 100)
-IPS_set_B(IPS,target_rate = B_rate, target_B = B_start)
+if B_meas:
+    IPS_set_B(IPS,target_rate = B_rate, target_B = B_start)
 time.sleep(10)
 
 def Vsg_sweep(sweep, ar = False):
@@ -245,7 +255,8 @@ try:
         for b in B:
 
             print('B is set to: ',b,'T')
-            IPS_set_B(IPS,target_rate = B_rate, target_B = b) # ramp to desired field
+            if B_meas:
+                IPS_set_B(IPS,target_rate = B_rate, target_B = b) # ramp to desired field
             if len(B) > 1:
                 print('Stabilising B...')
                 time.sleep(10)
@@ -286,7 +297,8 @@ try:
 
             DAQsweep(Vtg_chan, start = vtg, end = Vtg_start, rate = 100)
 
-        IPS_set_B(IPS,target_rate = B_rate,target_B = B_start)
+        if B_meas:
+            IPS_set_B(IPS,target_rate = B_rate,target_B = B_start)
 
         counter = counter + 1
 
@@ -302,24 +314,28 @@ except (KeyboardInterrupt, Exception) as stop:
             print(f"Figure saved: {fig_path_1}")
         except Exception as err:
             print(f"Could not save the figure after the stop: {err}")
-        IPS_set_B(IPS, target_rate=1, target_B=0)
+        if B_meas:
+            IPS_set_B(IPS, target_rate=1, target_B=0)
         DAQsweep(Vdc_chan, start=vdc, end=0, rate=100)
         DAQsweep(Vtg_chan, start=vtg, end=0, rate=100)
         DAQsweep(Vsg_chan, start=vsg, end=0, rate=100)
         DAQsweep(Vsg_2_chan, start=vsg_2, end=0, rate=100)
     if T_meas:
         lakeshore.close()
-    IPS.close()
+    if B_meas:
+        IPS.close()
     lockin1.close()
     raise SystemExit 
 
 plt.ioff()
-IPS_set_B(IPS,target_rate = 1,target_B = 0)
+if B_meas:
+    IPS_set_B(IPS,target_rate = 1,target_B = 0)
 DAQsweep(Vdc_chan, start = Vdc_start, end = 0, rate = 100)
 DAQsweep(Vtg_chan, start = Vtg_start, end = 0, rate = 100)
 DAQsweep(Vsg_chan, start = vsg_final, end = 0, rate = 100)
 DAQsweep(Vsg_2_chan, start = Vsg_2_start, end = 0, rate = 100)
-IPS.close()
+if B_meas:
+    IPS.close()
 if T_meas:
     lakeshore.close()
 lockin1.close()
