@@ -39,12 +39,22 @@ def _read_bridge_config():
         'module or in the repository root, and fill in the 370 AC bridge address.')
 
 
-def load_bridge_config():
-    '''Return the cached 370 AC bridge address from config.py (git-ignored).'''
+def load_bridge_config(cryostat):
+    '''
+    Return the 370 AC bridge address for a cryostat from config.py (git-ignored).
+
+    Args:
+        cryostat: key in config.py, e.g. 'Triton_2'.
+    '''
     global _BRIDGE
     if _BRIDGE is None:
         _BRIDGE = _read_bridge_config()
-    return _BRIDGE
+
+    try:
+        return dict(_BRIDGE[cryostat])
+    except KeyError:
+        raise SystemExit(
+            f'config.py has no bridge entry for {cryostat!r}; it defines {sorted(_BRIDGE)}.')
 
 
 class LakeShore: 
@@ -60,17 +70,21 @@ class LakeShore:
         self._lakeshore = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._lakeshore.connect((HOST, PORT))
         self.control = CHANNEL
+        self.cryostat = None
 
     @classmethod
-    def from_config(cls, channel = 'sample'):
+    def from_config(cls, cryostat, channel = 'sample'):
         '''
-        Connect to the 370 AC bridge using the address from config.py (git-ignored).
+        Connect to the 370 AC bridge using the address for a cryostat from config.py.
 
         Args:
+            cryostat: key in config.py, e.g. 'Triton_2'.
             channel: 'sample' for the sample thermometer, 'magnet' for the magnet one.
         '''
-        bridge = load_bridge_config()
-        return cls(bridge['host'], bridge['port'], bridge[f'channel_{channel}'])
+        bridge = load_bridge_config(cryostat)
+        instance = cls(bridge['host'], bridge['port'], bridge[f'channel_{channel}'])
+        instance.cryostat = cryostat
+        return instance
 
     def test(self, BUFF = 50000) :
         
@@ -100,11 +114,14 @@ class LakeShore:
 
         Args:
             channel: channel to read, either a number or 'sample'/'magnet' to use the
-                channel from config.py; defaults to the channel this object was opened on.
+                channel from this cryostat's entry in config.py; defaults to the channel
+                this object was opened on.
         """     
         c = self.control if channel is None else channel
         if isinstance(c, str):
-            c = load_bridge_config()[f'channel_{c}']
+            if self.cryostat is None:
+                raise ValueError('connect with LakeShore.from_config(cryostat) to use channel names')
+            c = load_bridge_config(self.cryostat)[f'channel_{c}']
         CMD = f'READ:DEV:T{c}:TEMP:SIG:TEMP'
         self._lakeshore.send(("{}".format(CMD) + "\n").encode())
         msg = self._lakeshore.recv(BUFF)
@@ -252,7 +269,7 @@ class LakeShore:
 #     t_str_sec = str(now)[17:22]
 #     return ((60*60*float(t_str_hour))+(60*float(t_str_min))+(float(t_str_sec)))/(60*60)
 
-# lakeshore = LakeShore.from_config()  # host, port and channels come from config.py
+# lakeshore = LakeShore.from_config('Triton_2')  # host, port and channels from config.py
 # lakeshore.test()
 
 # print(lakeshore.read_thermometer())            # sample channel

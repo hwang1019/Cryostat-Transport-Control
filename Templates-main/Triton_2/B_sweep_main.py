@@ -22,11 +22,14 @@ IPS_address = 'ASRLXX::INSTR'
 lockin1_address = 'GPIB0::XX::INSTR'
 lockin2_address = 'GPIB0::XX::INSTR'
 
+# Cryostat this script is set up for: selects the bridge address from config.py.
+CRYOSTAT = 'Triton_2'
+
 lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 lockin2 = SR7265_config(lockin2_address) # Measure Vxy
 IPS = IPS_config(IPS_address)
 if T_meas:
-    lakeshore = LakeShore.from_config() # one connection, both thermometer channels
+    lakeshore = LakeShore.from_config(CRYOSTAT) # one connection, both thermometer channels
     lakeshore.test()
 
 IPS_hold(IPS)

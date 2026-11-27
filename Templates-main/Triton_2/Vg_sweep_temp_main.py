@@ -21,6 +21,9 @@ from VgSweep import build_vsg_plan, choose_conflict_policy, PointLogger
 lockin1_address = 'lockin1 address'
 IPS_address = 'IPS address'
 
+# Cryostat this script is set up for: selects the bridge address from config.py.
+CRYOSTAT = 'Triton_2'
+
 # Measurement options. With a flag False the script never connects to that instrument and
 # uses the fixed value throughout, which saves time and cannot fail if it is unavailable.
 B_meas = True    # magnetic field from the IPS
@@ -33,7 +36,7 @@ lockin1 = SR7265_config(lockin1_address) # Measure Vxx
 if B_meas:
     IPS = IPS_config(IPS_address) # magnet power supply
 if T_meas:
-    lakeshore = LakeShore.from_config() # 370 bridge: one connection for the whole run
+    lakeshore = LakeShore.from_config(CRYOSTAT) # 370 bridge: one connection for the whole run
     lakeshore.test()
 
 # Defining the sensitivity of pre-amp
