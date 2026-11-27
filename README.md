@@ -33,7 +33,9 @@ This repo contains Python code for controlling and automating transport measurem
    folder. Each template names its cryostat in `CRYOSTAT`, which selects the matching entry
    of `config.py`. The Triton_2 templates drive the Mercury iPS (`MercuryIPS.py`), the
    Triton_1 templates drive the IPS120 (`IPS120.py`).
-5. Put the script, the libraries it imports and `config.py` in the same folder.
+5. Run the template in place. Each template puts the repository's `Libraries` folder on the
+   import path relative to its own location, so nothing has to be copied. If you take a
+   script out of the repository, copy the libraries it imports next to it.
 6. Modify the main script as needed and update the instrument addresses. GPIB, serial and
    DAQ channels are local bus names, so they stay in the script.
 

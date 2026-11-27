@@ -6,6 +6,13 @@ import time
 import matplotlib.pyplot as plt
 import os
 import datetime
+
+import sys
+# The libraries live in the repository's Libraries folder rather than next to this
+# template, so that folder goes on the import path before they are imported.
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.abspath(os.path.join(_here, '..', '..', 'Libraries')))
+
 from MercuryITC import *
 from MercuryIPS import *
 from SR7265 import * 
