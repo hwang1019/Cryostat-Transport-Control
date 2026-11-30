@@ -29,7 +29,8 @@ data/
 .ipynb_checkpoints/
 
 # VS Code settings
-.vscode/
+.vscode/*
+!.vscode/settings.json
 
 # Environment variables / configs
 .env
