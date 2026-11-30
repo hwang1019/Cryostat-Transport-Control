@@ -1,42 +1,10 @@
 # Class for communicating with LakeShore 370 AC Resistance Bridge
 # Many thanks to Dr Johnathan Gough for his contributions.
 
-import importlib.util
-import os
 import socket
 import time
 
-
-# Host, port and channel of the bridge are site-specific and must not be published, so
-# they live in config.py, which is git-ignored (see config.example.py).
-CONFIG_NAME = 'config.py'
-_BRIDGE = None
-
-
-def _read_bridge_config():
-    '''
-    Read BRIDGE from config.py.
-
-    config.py is looked for next to this module and one level up (the repository root), so
-    the templates work both in place and from a copied run folder.
-
-    Return:
-        the BRIDGE dict defined in config.py.
-    '''
-    here = os.path.dirname(os.path.abspath(__file__))
-    for folder in (here, os.path.dirname(here)):
-        path = os.path.join(folder, CONFIG_NAME)
-        if os.path.isfile(path):
-            spec = importlib.util.spec_from_file_location('bridge_config', path)
-            config = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(config)
-            if not hasattr(config, 'BRIDGE'):
-                raise SystemExit(f'{path} does not define BRIDGE.')
-            return dict(config.BRIDGE)
-
-    raise SystemExit(
-        f'{CONFIG_NAME} not found. Copy config.example.py to {CONFIG_NAME} next to this '
-        'module or in the repository root, and fill in the 370 AC bridge address.')
+from site_config import load as load_site_config
 
 
 def load_bridge_config(cryostat):
@@ -46,15 +14,7 @@ def load_bridge_config(cryostat):
     Args:
         cryostat: key in config.py, e.g. 'Triton_2'.
     '''
-    global _BRIDGE
-    if _BRIDGE is None:
-        _BRIDGE = _read_bridge_config()
-
-    try:
-        return dict(_BRIDGE[cryostat])
-    except KeyError:
-        raise SystemExit(
-            f'config.py has no bridge entry for {cryostat!r}; it defines {sorted(_BRIDGE)}.')
+    return load_site_config('BRIDGE', cryostat)
 
 
 class LakeShore: 

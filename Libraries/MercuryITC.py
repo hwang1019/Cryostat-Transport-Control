@@ -6,6 +6,8 @@ UID_sample = 'placeholder' # use sample temp sensor & heater where possible
 import pyvisa
 import time
 
+from site_config import load as load_site_config
+
 def ITC_configure(address):
     '''
     Connect to ITC and create ITC instance.
@@ -19,6 +21,16 @@ def ITC_configure(address):
     print(ITC.query('*IDN?'))
 
     return ITC 
+
+
+def ITC_from_config(cryostat):
+    '''
+    Connect to the iTC using the address for a cryostat from config.py (git-ignored).
+
+    Args:
+        cryostat: key in config.py, e.g. 'Optistat'.
+    '''
+    return ITC_configure(load_site_config('ITC', cryostat)['address'])
 
 
 def ITC_read_temp(inst,UID):

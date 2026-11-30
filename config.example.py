@@ -1,8 +1,8 @@
 # Copy this file to config.py and fill in the values for your cryostats.
 #
-# config.py is git-ignored. Only the host, port and channels of the LakeShore 370 AC bridge
-# live here; every other address (GPIB, serial, NI DAQ channel) is a local bus name and
-# stays hardcoded in the templates.
+# config.py is git-ignored. It holds the network addresses of the instruments that are
+# specific to this lab; GPIB, serial and NI DAQ addresses are local bus names and stay
+# hardcoded in the templates.
 
 BRIDGE = {
     'Triton_2': {
@@ -16,5 +16,11 @@ BRIDGE = {
         'port': 0,
         'channel_sample': 0,
         'channel_magnet': 0,
+    },
+}
+
+ITC = {
+    'Optistat': {
+        'address': '<TCPIP0::address::INSTR>',
     },
 }
