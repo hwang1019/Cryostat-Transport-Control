@@ -25,14 +25,17 @@ This repo contains Python code for controlling and automating transport measurem
 ## Setup
 1. Install dependencies:
    pip install -r requirements.txt
-2. Copy `config.example.py` to `config.py` and fill in the host, port and channels of the
-   370 AC bridge for each cryostat. `config.py` is git-ignored: it holds the only
-   site-specific address in the project, so it must not be committed.
+2. Copy `config.example.py` to `config.py` and fill in the site-specific addresses for each
+   cryostat (the 370 AC bridge and the Mercury iTC). `config.py` is git-ignored: it holds
+   the only site-specific addresses in the project, so it must not be committed.
 3. Pick libraries from the Libraries folder as needed (i.e. instruments involved).
-4. Pick a template main script from the Templates-main/Triton_1 or Templates-main/Triton_2
-   folder. Each template names its cryostat in `CRYOSTAT`, which selects the matching entry
-   of `config.py`. The Triton_2 templates drive the Mercury iPS (`MercuryIPS.py`), the
-   Triton_1 templates drive the IPS120 (`IPS120.py`).
+4. Pick a template main script from the Templates-main folder for your cryostat:
+   - `Triton_1`: IPS120 magnet PSU (`IPS120.py`)
+   - `Triton_2`: Mercury iPS magnet PSU (`MercuryIPS.py`)
+   - `Optistat`: SR830 lock-in (`SR830.py`) and Mercury iTC (`MercuryITC.py`), no magnet
+
+   Each template names its cryostat in `CRYOSTAT`, which selects the matching entry of
+   `config.py`.
 5. Run the template in place. Each template puts the repository's `Libraries` folder on the
    import path relative to its own location, so nothing has to be copied. If you take a
    script out of the repository, copy the libraries it imports next to it.
