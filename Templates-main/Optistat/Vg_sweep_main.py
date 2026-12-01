@@ -23,7 +23,7 @@ from VgSweep import build_vsg_plan, choose_conflict_policy, PointLogger
 # lives in config.py (git-ignored); the address below is a local bus name.
 lockin1_address = 'lockin1 address'
 CRYOSTAT = 'Optistat' # key in config.py: selects the iTC address
-UID_sample = 'MB1.T1' # iTC device UID of the sample thermometer, check it on the front panel
+UID_sample = 'HE4' # iTC device UID of the sample thermometer on this iTC
 
 # Measurement options. With T_meas = False the script never connects to the iTC and uses
 # T_fixed throughout, which saves time and cannot fail if the iTC is unavailable.
