@@ -21,6 +21,8 @@ BRIDGE = {
 
 ITC = {
     'Optistat': {
-        'address': '<TCPIP0::192.168.0.12::7020::SOCKET>',
+        # USB (type B): the Oxford USB driver exposes the iTC as a COM port, e.g. ASRL6::INSTR.
+        # Over Ethernet it would be 'TCPIP0::<ip>::7020::SOCKET' (the port is always 7020).
+        'address': '<ASRL6::INSTR>',
     },
 }
