@@ -21,6 +21,6 @@ BRIDGE = {
 
 ITC = {
     'Optistat': {
-        'address': '<TCPIP0::address::INSTR>',
+        'address': '<TCPIP0::192.168.0.12::7020::SOCKET>',
     },
 }
