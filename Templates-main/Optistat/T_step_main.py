@@ -31,6 +31,10 @@ UID_sample = 'HE4' # iTC device UID of the sample thermometer on this iTC
 T_meas = True    # sample temperature from the Mercury iTC
 T_fixed = 0.01   # temperature used throughout when T_meas = False (unit: K)
 
+# Auto-gain pauses the measurement for as long as the SR830 takes to change range, so a long
+# run may prefer to fix the sensitivity and set autorange = False.
+autorange = True
+
 # Initialise communication with the instruments
 lockin1 = SR830_config(lockin1_address) # Measure Vxx
 if T_meas:
@@ -116,8 +120,8 @@ def measure(T_set):
     else:
         T_now = T_fixed
 
-    Vxx = SR830_meas(lockin1, 'X')
-    phase = SR830_meas(lockin1, 'phase')
+    Vxx = SR830_meas(lockin1, 'X', autorange = autorange)
+    phase = SR830_meas(lockin1, 'phase', autorange = False)
 
     return T_now, Vxx, phase
 
