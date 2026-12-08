@@ -22,6 +22,52 @@ TC = [
     1e3, 3e3, 10e3, 30e3,
 ]
 
+# Bit 1 of the serial poll status byte is the Interface Ready bit: it is cleared while the
+# SR830 executes a command (auto-gain, auto-reserve, ...) and set again when it is free
+# (manual, "Interface Ready and Status").
+READY_BIT = 0x02
+
+# Auto-gain can take minutes, so waiting for it is bounded rather than a fixed sleep.
+AGAN_TIMEOUT = 600.0 # s
+AGAN_POLL = 0.5 # s
+
+
+def _wait_until_ready(inst, timeout = AGAN_TIMEOUT, poll = AGAN_POLL):
+    '''
+    Wait until the SR830 can process the next command.
+
+    The Interface Ready bit is cleared while an operation is in progress. A serial poll
+    (read_stb) is answered during the operation, unlike an ordinary query, which the SR830
+    only buffers until it is free again.
+    '''
+    t_start = time.perf_counter()
+    while not (inst.read_stb() & READY_BIT):
+        if time.perf_counter() - t_start > timeout:
+            raise IOError(f'SR830 did not finish its operation within {timeout} s.')
+        time.sleep(poll)
+
+
+def _read_sensitivity(inst):
+    '''
+    Return the current full scale sensitivity in Vrms.
+
+    SENS? returns an index into SENS (0-26). Anything else means the reply is not the answer
+    to this query, which is reported here instead of failing later with an IndexError.
+    '''
+    reply = inst.query('SENS?')
+
+    try:
+        index = int(float(reply))
+    except ValueError:
+        raise IOError(f'SR830 gave a non-numeric sensitivity reply: {reply!r}')
+
+    if not 0 <= index < len(SENS):
+        raise IOError(f'SR830 gave sensitivity index {index} (reply {reply!r}), expected '
+                      f'0-{len(SENS) - 1}; the interface may be out of step.')
+
+    return SENS[index]
+
+
 def SR830_config(address):
     '''
     Creat the SR830 instance and check connection.
@@ -33,6 +79,10 @@ def SR830_config(address):
     SR830 = rm.open_resource(SR830_address, timeout = 1e3)
     SR830.read_termination = '\n'
     SR830.write_termination = '\n'
+    try:
+        SR830.clear() # discard a reply left in the output queue by an earlier session
+    except pyvisa.errors.VisaIOError:
+        print('Could not clear the SR830 interface; continuing.')
     SR830.write('OUTX 1')# set output to GPIB (i = 1)
     SR830.write('OVRM 0')# lock out local panels
     SR830.write('ARSV')# turn on auto-reserve function (can manually set it to low-noise)
@@ -63,17 +113,25 @@ def SR830_ramp_osc(inst,v_osc):
 
     return
 
-def SR830_meas(inst,quan):
+def SR830_meas(inst,quan,autorange = True):
     '''
     Measure output of the amplifier.
-    '''
-    sens = SENS[int(float(inst.query('SENS?')))]
 
-    # autorange
-    R = float(inst.query('OUTP? 3'))
-    if R > 0.9 * sens or R < 0.3 * sens:
-        inst.write('AGAN')
-        time.sleep(5)
+    Args:
+        quan: 'X', 'Y', 'R' or 'phase'.
+        autorange: check the signal against the current full scale sensitivity and let the
+            SR830 auto-gain when it is outside 0.3-0.9 of full scale. Auto-gain can take
+            minutes with a long time constant, so a long unattended run may prefer to fix
+            the sensitivity and pass False.
+    '''
+    if autorange:
+        sens = _read_sensitivity(inst)
+
+        # autorange
+        R = float(inst.query('OUTP? 3'))
+        if R > 0.9 * sens or R < 0.3 * sens:
+            inst.write('AGAN')
+            _wait_until_ready(inst)
 
     X = inst.query('OUTP? 1')
     Y = inst.query('OUTP? 2')

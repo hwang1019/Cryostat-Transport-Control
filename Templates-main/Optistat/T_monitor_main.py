@@ -31,6 +31,10 @@ T_fixed = 0.01   # temperature used throughout when T_meas = False (unit: K)
 
 t_interval = 5 # s between readings
 
+# Auto-gain pauses the log for as long as the SR830 takes to change range, so a long run may
+# prefer to fix the sensitivity and set autorange = False.
+autorange = True
+
 # Initialise communication with the instruments
 lockin1 = SR830_config(lockin1_address) # Measure Vxx
 if T_meas:
@@ -79,8 +83,8 @@ try:
         else:
             T_now = T_fixed
 
-        Vxx = SR830_meas(lockin1, 'X')
-        phase = SR830_meas(lockin1, 'phase')
+        Vxx = SR830_meas(lockin1, 'X', autorange = autorange)
+        phase = SR830_meas(lockin1, 'phase', autorange = False)
 
         elapsed = time.perf_counter() - t_start
         log.add(T_now, elapsed, Vxx, phase)
